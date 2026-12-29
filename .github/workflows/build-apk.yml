@@ -1,0 +1,64 @@
+name: Build GuluFighter Offline APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Cordova
+        run: npm install -g cordova
+
+      - name: Create Cordova Project & Copy Game
+        run: |
+          cordova create gameApp com.jxstudio.gulufighter "GuluFighter"
+          cp index.html gameApp/www/index.html
+          if [ -f icon.png ]; then cp icon.png gameApp/icon.png; fi
+
+      - name: Configure Game Settings (Icon, Landscape, Fullscreen)
+        run: |
+          cd gameApp
+          sed -i 's|Apache Cordova Team|JX Studio|g' config.xml
+          sed -i 's|</widget>|    <preference name="Fullscreen" value="true" />\n    <preference name="Orientation" value="landscape" />\n    <preference name="DisallowOverscroll" value="true" />\n    <preference name="AndroidEdgeToEdge" value="true" />\n</widget>|g' config.xml
+          if [ -f icon.png ]; then
+            sed -i 's|</widget>|    <platform name="android">\n        <icon src="icon.png" />\n    </platform>\n</widget>|g' config.xml
+          fi
+          cordova platform add android
+
+      - name: Remove Internet Permission (Offline Only)
+        run: |
+          cd gameApp
+          sed -i '/android.permission.INTERNET/d' platforms/android/app/src/main/AndroidManifest.xml
+
+      - name: Build Debug APK
+        run: |
+          cd gameApp
+          cordova build android
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GuluFighter-APK
+          path: gameApp/platforms/android/app/build/outputs/apk/debug/app-debug.apk
+          
